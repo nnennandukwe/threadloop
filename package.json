@@ -84,13 +84,13 @@
   },
   "overrides": {
     "@tufjs/models@5.0.2": {
-      "minimatch": "11.0.8"
+      "minimatch": "11.0.10"
     },
     "@typescript-eslint/typescript-estree@8.72.0": {
-      "minimatch": "11.0.8"
+      "minimatch": "11.0.10"
     },
     "markdownlint-cli@0.50.0": {
-      "minimatch": "11.0.8"
+      "minimatch": "11.0.10"
     },
     "micromark-extension-math": {
       "katex": "0.18.11"
