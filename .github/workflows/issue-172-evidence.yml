@@ -40,8 +40,8 @@ on:
         type: string
       gate_json:
         description: >-
-          Canonical declared gate JSON for the shipping-quote gate. The sensor runs with only Node set up;
-          the ubuntu runner image provides python3.
+          Canonical declared gate JSON for the shipping-quote gate. The sensor runs with only Node set up; the ubuntu
+          runner image provides python3.
         required: false
         default: '{"command":["python3","-B","-m","unittest","-v","test_shipping"],"id":"shipping_quote","timeout_ms":30000,"working_directory":"."}'
         type: string
@@ -59,7 +59,7 @@ jobs:
     if: ${{ inputs.evidence == 'gate' }}
     permissions:
       contents: read
-      id-token: write
+      id-token: write # The gate sensor signs the collected evidence with GitHub OIDC.
     uses: nnennandukwe/threadloop/.github/workflows/threadloop-gate-sensor.yml@bdf68cc2d3ad915d085aecff47c9181f65fb5205
     with:
       session_id: ${{ inputs.session_id }}
@@ -72,8 +72,8 @@ jobs:
     if: ${{ inputs.evidence == 'review' }}
     permissions:
       contents: read
-      pull-requests: read
-      id-token: write
+      pull-requests: read # Collects review state for the requested pull request.
+      id-token: write # The review sensor signs the collected snapshot with GitHub OIDC.
     uses: nnennandukwe/threadloop/.github/workflows/threadloop-review-sensor.yml@bdf68cc2d3ad915d085aecff47c9181f65fb5205
     with:
       session_id: ${{ inputs.session_id }}
