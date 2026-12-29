@@ -1,0 +1,82 @@
+# Issue #172 live-proof evidence caller.
+#
+# Installs on the default branch of nnennandukwe/threadloop so GitHub can resolve
+# workflow_dispatch targets. Both reusable sensors are pinned to the reviewed
+# ThreadLoop commit bdf68cc2d3ad915d085aecff47c9181f65fb5205. Dispatch is
+# operator-only: no inherited secrets, no automated triggers.
+#
+# `workflow_dispatch` delivers every input as a string, including one declared
+# `type: number`; `fromJSON` on `pull_request_number` keeps the review path from
+# failing validation before any job is created.
+
+name: Issue 172 evidence
+
+on:
+  workflow_dispatch:
+    inputs:
+      evidence:
+        description: Signed evidence package to produce
+        required: true
+        type: choice
+        options:
+          - gate
+          - review
+      session_id:
+        description: Exact ThreadLoop session id
+        required: true
+        type: string
+      prepared_receipt_id:
+        description: Workflow Run receipt ID returned by evidence prepare
+        required: false
+        type: string
+      plan_sha256:
+        description: Canonical proof-plan digest (proofPlan contract version 4)
+        required: true
+        type: string
+      gate_id:
+        description: Declared gate id, for gate evidence
+        required: false
+        default: shipping_quote
+        type: string
+      gate_json:
+        description: >-
+          Canonical declared gate JSON for the shipping-quote gate. The sensor runs with only Node set up; the ubuntu
+          runner image provides python3.
+        required: false
+        default: '{"command":["python3","-B","-m","unittest","-v","test_shipping"],"id":"shipping_quote","timeout_ms":30000,"working_directory":"."}'
+        type: string
+      pull_request_number:
+        description: Pull request number, for review evidence
+        required: false
+        default: '0'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    if: ${{ inputs.evidence == 'gate' }}
+    permissions:
+      contents: read
+      id-token: write # The gate sensor signs the collected evidence with GitHub OIDC.
+    uses: nnennandukwe/threadloop/.github/workflows/threadloop-gate-sensor.yml@bdf68cc2d3ad915d085aecff47c9181f65fb5205
+    with:
+      session_id: ${{ inputs.session_id }}
+      plan_sha256: ${{ inputs.plan_sha256 }}
+      prepared_receipt_id: ${{ inputs.prepared_receipt_id }}
+      gate_id: ${{ inputs.gate_id }}
+      gate_json: ${{ inputs.gate_json }}
+
+  review:
+    if: ${{ inputs.evidence == 'review' }}
+    permissions:
+      contents: read
+      pull-requests: read # Collects review state for the requested pull request.
+      id-token: write # The review sensor signs the collected snapshot with GitHub OIDC.
+    uses: nnennandukwe/threadloop/.github/workflows/threadloop-review-sensor.yml@bdf68cc2d3ad915d085aecff47c9181f65fb5205
+    with:
+      session_id: ${{ inputs.session_id }}
+      plan_sha256: ${{ inputs.plan_sha256 }}
+      prepared_receipt_id: ${{ inputs.prepared_receipt_id }}
+      pull_request_number: ${{ fromJSON(inputs.pull_request_number) }}
