@@ -171,8 +171,10 @@ dispatcher and merger. The reviewer decides after the actual PR and head exist. 
 review. Preserve both refs through collection. The operator will retain the approval or refusal with the exact proposed
 refs and budget. [Issue #172](https://github.com/nnennandukwe/threadloop/issues/172)
 
-The proposed fixed caller installs at `.github/workflows/issue-172-evidence.yml`, 2,753 bytes, SHA-256
-`06d652b423560f20ec4aa91b56e362a9785611a2220e663428f470583cc1e50c`, Git blob `b3f7d34e735db4455eb7b455ed059df8ebbcc7a8`.
+The proposed fixed caller installs at `.github/workflows/issue-172-evidence.yml`, 3,065 bytes, SHA-256
+`ecb93f01d1974f9f3f0bd8c5d6f81f3e754f428eba6b2394e4d705d5d0a00857`, Git blob `0090c1aa4ee750f00b47ec7fc630e8895432e566`.
+The pre-formatting proposal bytes (2,753, SHA-256 `06d652b423560f20ec4aa91b56e362a9785611a2220e663428f470583cc1e50c`,
+Git blob `b3f7d34e735db4455eb7b455ed059df8ebbcc7a8`) were superseded by the formatting and permission-comment commit.
 Confirm the reviewed default-branch installation and identical base and feature bytes. Its gate and review sensors both
 pin `bdf68cc2d3ad915d085aecff47c9181f65fb5205`. Bind both build-signer URIs to those paths and SHA, the GitHub Actions
 OIDC issuer and the exact feature-ref caller certificate. Use run `session_wf_issue172_shipping`, gate `shipping_quote`,
