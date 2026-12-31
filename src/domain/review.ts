@@ -73,14 +73,23 @@ const signedReviewReceiptArtifactSchema = exactObject({
   receipt_id: identifier(256, REVIEW_IDENTIFIER),
   session_id: identifier(256, REVIEW_IDENTIFIER),
   plan_sha256: sha256Digest,
-  pull_request: exactObject({
-    number: positiveInteger,
-    url: text(1_024),
-    head_sha: commitSha,
-    base_ref: text(256),
-    merged: boolean,
-    merged_at: parsableTimestamp.nullable(),
-  }),
+  pull_request: exactObject(
+    {
+      number: positiveInteger,
+      url: text(1_024),
+      head_sha: commitSha,
+      base_ref: text(256),
+      merged: boolean,
+      merged_at: parsableTimestamp.nullable(),
+      merged_by: exactObject({
+        actor_id: text(256),
+        actor_login: text(256),
+        actor_type: text(128),
+      }).optional(),
+    },
+    // A merged pull request must name its merger; an open pull request must not carry one.
+    { key: 'merged_by', expected: (record) => record.merged === true },
+  ),
   review: exactObject({
     decision: z.enum(['APPROVED', 'CHANGES_REQUESTED', 'REVIEW_REQUIRED'], { error: 'is invalid' }).nullable(),
     approvals: z.array(

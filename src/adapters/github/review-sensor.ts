@@ -35,6 +35,7 @@ function reviewsQuery(field: ReviewConnection) {
         baseRefName
         merged
         mergedAt
+        mergedBy { login __typename ... on Node { id } }
         reviewDecision
         ${field}(first: 100, after: $cursor${writers}) {
           nodes {
@@ -67,6 +68,7 @@ const THREADS_QUERY = `
         baseRefName
         merged
         mergedAt
+        mergedBy { login __typename ... on Node { id } }
         reviewDecision
         reviewThreads(first: 100, after: $cursor) {
           nodes {
@@ -93,6 +95,12 @@ const THREADS_QUERY = `
   }
 `;
 
+type MergedBy = {
+  id: string;
+  login: string;
+  typename: string;
+};
+
 type PullRequestMetadata = {
   number: number;
   url: string;
@@ -100,6 +108,7 @@ type PullRequestMetadata = {
   baseRefName: string;
   merged: boolean;
   mergedAt: string | null;
+  mergedBy: MergedBy | null;
   reviewDecision: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null;
 };
 
@@ -201,6 +210,15 @@ export async function collectGitHubReviewSnapshot(
         base_ref: collectedMetadata.baseRefName,
         merged: collectedMetadata.merged,
         merged_at: collectedMetadata.mergedAt,
+        ...(collectedMetadata.mergedBy
+          ? {
+              merged_by: {
+                actor_id: collectedMetadata.mergedBy.id,
+                actor_login: collectedMetadata.mergedBy.login,
+                actor_type: collectedMetadata.mergedBy.typename,
+              },
+            }
+          : {}),
       },
       review: {
         decision: collectedMetadata.reviewDecision,
@@ -370,14 +388,30 @@ async function paginate(
   }
 }
 
+function parseMergedBy(value: Record<string, unknown>, merged: boolean): MergedBy | null {
+  if (!merged) {
+    if (value.mergedBy !== null && value.mergedBy !== undefined)
+      throw new Error('GitHub pull request mergedBy must be null while the pull request is open.');
+    return null;
+  }
+  const actor = object(value.mergedBy, 'GitHub pull request mergedBy');
+  return {
+    id: text(actor.id, 'GitHub pull request mergedBy.id'),
+    login: text(actor.login, 'GitHub pull request mergedBy.login'),
+    typename: text(actor.__typename, 'GitHub pull request mergedBy.__typename'),
+  };
+}
+
 function assertStableMetadata(previous: PullRequestMetadata | null, value: Record<string, unknown>) {
+  const merged = boolean(value.merged, 'GitHub pull request merged');
   const current: PullRequestMetadata = {
     number: positiveInteger(value.number, 'GitHub pull request number'),
     url: text(value.url, 'GitHub pull request url'),
     headRefOid: text(value.headRefOid, 'GitHub pull request headRefOid'),
     baseRefName: text(value.baseRefName, 'GitHub pull request baseRefName'),
-    merged: boolean(value.merged, 'GitHub pull request merged'),
+    merged,
     mergedAt: nullableText(value.mergedAt, 'GitHub pull request mergedAt'),
+    mergedBy: parseMergedBy(value, merged),
     reviewDecision: reviewDecision(value.reviewDecision),
   };
   if (previous && JSON.stringify(previous) !== JSON.stringify(current)) {

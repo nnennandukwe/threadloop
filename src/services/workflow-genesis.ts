@@ -82,18 +82,30 @@ function parseWorkflowSetup(value: unknown, run: string): WorkflowSetup {
   return parsed.data as WorkflowSetup;
 }
 
-const sourceSchema: z.ZodType<WorkflowSources> = z.strictObject({
-  schema_version: z.literal('threadloop.workflow-sources/1'),
-  host_producers: unique(z.enum(['local-gate', 'pre-pr-review'])),
-  github: z
-    .strictObject({
-      base_ref: text,
-      human_node_id: text,
-      preparation_ttl_ms: positiveInteger,
-      evidence_ttl_ms: positiveInteger,
-    })
-    .nullable(),
+const githubSourceFields = {
+  base_ref: text,
+  human_node_id: text,
+  preparation_ttl_ms: positiveInteger,
+  evidence_ttl_ms: positiveInteger,
+};
+const githubSourcesV1 = z.strictObject(githubSourceFields);
+// Version 2 names how human authority is attested: a named review approval, or the enrolled human's own merge.
+const githubSourcesV2 = z.strictObject({
+  ...githubSourceFields,
+  approval_mode: z.enum(['named_review', 'merge_attestation']),
 });
+const sourceSchema: z.ZodType<WorkflowSources> = z.discriminatedUnion('schema_version', [
+  z.strictObject({
+    schema_version: z.literal('threadloop.workflow-sources/1'),
+    host_producers: unique(z.enum(['local-gate', 'pre-pr-review'])),
+    github: githubSourcesV1.nullable(),
+  }),
+  z.strictObject({
+    schema_version: z.literal('threadloop.workflow-sources/2'),
+    host_producers: unique(z.enum(['local-gate', 'pre-pr-review'])),
+    github: githubSourcesV2.nullable(),
+  }),
+]);
 function readInput(filename: string) {
   return new TextDecoder('utf-8', { fatal: true }).decode(readGaapFile(filename, 1_048_576));
 }

@@ -21,6 +21,7 @@ function reviewArtifact(): SignedReviewReceiptArtifact {
       base_ref: 'main',
       merged: true,
       merged_at: '2026-07-26T12:00:00.000Z',
+      merged_by: { actor_id: 'MDQ6VXNlcjE=', actor_login: 'reviewer', actor_type: 'User' },
     },
     review: {
       decision: 'APPROVED',
