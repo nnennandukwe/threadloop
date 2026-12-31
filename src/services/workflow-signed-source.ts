@@ -119,7 +119,9 @@ function requireSourceBinding(source: SignedSource, genesis: WorkflowGenesis, pr
   return subject;
 }
 
-function namedApproval(artifact: SignedReviewReceiptArtifact, actor: string) {
+type ReviewApproval = SignedReviewReceiptArtifact['review']['approvals'][number];
+
+function namedApproval(artifact: SignedReviewReceiptArtifact, actor: string): ReviewApproval | null {
   const matches = artifact.review.approvals.filter((approval) => approval.actor_id === actor);
   if (matches.length > 1) reject('A prepared review must contain at most one latest opinion per enrolled actor.');
   const approval = matches[0];
@@ -129,6 +131,30 @@ function namedApproval(artifact: SignedReviewReceiptArtifact, actor: string) {
     approval.commit_sha === artifact.pull_request.head_sha &&
     Date.parse(approval.submitted_at) <= Date.parse(artifact.observed_at)
     ? approval
+    : null;
+}
+
+/**
+ * Merge attestation for solo-developer runs: GitHub forbids authors from approving their own pull requests, so the
+ * enrolled human's own merge of the prepared pull request attests the human-authority event instead.
+ */
+function mergeApproval(artifact: SignedReviewReceiptArtifact, actor: string): ReviewApproval | null {
+  const pull = artifact.pull_request;
+  const mergedBy = pull.merged_by;
+  return pull.merged &&
+    pull.merged_at !== null &&
+    mergedBy !== undefined &&
+    mergedBy.actor_id === actor &&
+    mergedBy.actor_type === 'User' &&
+    Date.parse(pull.merged_at) <= Date.parse(artifact.observed_at)
+    ? {
+        actor_id: mergedBy.actor_id,
+        actor_login: mergedBy.actor_login,
+        actor_type: mergedBy.actor_type,
+        state: 'APPROVED',
+        commit_sha: pull.head_sha,
+        submitted_at: pull.merged_at,
+      }
     : null;
 }
 
@@ -164,12 +190,14 @@ function checkReview(source: VerifiedReview, genesis: WorkflowGenesis, prepared:
   ) {
     reject('The signed review must follow preparation and any merge it reports.');
   }
-  const approval = namedApproval(artifact, github.human_node_id);
-  return source.kind === 'signed-instruction' &&
-    approval &&
-    Date.parse(approval.submitted_at) < Date.parse(prepared.prepared_at)
-    ? null
-    : approval;
+  const reviewed = namedApproval(artifact, github.human_node_id);
+  const approval =
+    reviewed ?? (github.approval_mode === 'merge_attestation' ? mergeApproval(artifact, github.human_node_id) : null);
+  const withdrawn =
+    source.kind === 'signed-instruction' &&
+    approval !== null &&
+    Date.parse(approval.submitted_at) < Date.parse(prepared.prepared_at);
+  return { approval: withdrawn ? null : approval, viaMerge: reviewed === null && approval !== null };
 }
 
 export async function verifyWorkflowSignedSource(
@@ -191,7 +219,7 @@ export async function verifyWorkflowSignedSource(
       const parsed = parseSignedReviewReceiptPackage(value, sha256);
       const signer = await verifySigner(parsed, policy, verifier);
       source = kind === 'signed-review' ? { kind, raw, parsed, signer } : { kind, raw, parsed, signer, objects: [] };
-      if (source.kind === 'signed-instruction' && checkReview(source, genesis, prepared)) {
+      if (source.kind === 'signed-instruction' && checkReview(source, genesis, prepared).approval) {
         source.objects = readWorkflowInstructionObjects(genesis, prepared, parsed, signer);
       }
     }
@@ -269,7 +297,7 @@ export function projectWorkflowSignedSource(
     measuredAt = gate.ended_at;
     stream = { kind: 'signed-gate', gate_id: gate.gate.id };
   } else {
-    const approval = checkReview(source, genesis, prepared);
+    const { approval, viaMerge } = checkReview(source, genesis, prepared);
     const artifact = source.parsed.artifact;
     const pull = artifact.pull_request;
     measuredAt = new Date(artifact.observed_at).toISOString();
@@ -289,7 +317,9 @@ export function projectWorkflowSignedSource(
           type: 'human_approval',
           scope: 'current_subject',
           approver: { type: 'human', id: approval.actor_id },
-          reason: `Approved pull request ${pull.number} at ${pull.head_sha}.`,
+          reason: viaMerge
+            ? `Merged pull request ${pull.number} at ${pull.head_sha} as the enrolled human.`
+            : `Approved pull request ${pull.number} at ${pull.head_sha}.`,
         });
       if (pull.merged && pull.merged_at)
         payloads.push({ type: 'completion_observed', kind: 'merge', destination: pull.url });

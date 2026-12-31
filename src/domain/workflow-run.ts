@@ -59,10 +59,17 @@ export interface WorkflowGaapEnrollment {
   files: { path: string; sha256: string }[];
   review_reader_sha256?: string;
 }
+export type WorkflowApprovalMode = 'named_review' | 'merge_attestation';
 export interface WorkflowSources {
-  schema_version: 'threadloop.workflow-sources/1';
+  schema_version: 'threadloop.workflow-sources/1' | 'threadloop.workflow-sources/2';
   host_producers: ('local-gate' | 'pre-pr-review')[];
-  github: { base_ref: string; human_node_id: string; preparation_ttl_ms: number; evidence_ttl_ms: number } | null;
+  github: {
+    base_ref: string;
+    human_node_id: string;
+    approval_mode?: WorkflowApprovalMode;
+    preparation_ttl_ms: number;
+    evidence_ttl_ms: number;
+  } | null;
 }
 export interface WorkflowGenesis {
   run_id: string;

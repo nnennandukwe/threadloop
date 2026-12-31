@@ -137,6 +137,41 @@ describe('workflow genesis', () => {
     }
   });
 
+  it('names the approval mode in sources version 2 and rejects mismatched source documents', async () => {
+    const { control } = await governedWorkflowFixture([]);
+    const filename = path.join(control, 'sources.json');
+    const sources = JSON.parse(await readFile(filename, 'utf8')) as {
+      host_producers: [];
+      github: Record<string, unknown>;
+    };
+    const prepare = () => prepareWorkflowGenesis(control, 'session_wf_mode', governedProfile, 'setup.json');
+    await writeFile(
+      filename,
+      JSON.stringify({
+        ...sources,
+        schema_version: 'threadloop.workflow-sources/2',
+        github: { ...sources.github, approval_mode: 'merge_attestation' },
+      }),
+    );
+    const genesis = prepare().build(now);
+    expect(genesis.sources?.github?.approval_mode).toBe('merge_attestation');
+    expect(genesis.policy.rules.authorities.find((authority) => authority.type === 'human')?.identity.id).toBe(
+      'github_user',
+    );
+    for (const invalid of [
+      { ...sources, github: { ...sources.github, approval_mode: 'named_review' } },
+      { ...sources, schema_version: 'threadloop.workflow-sources/2' },
+      {
+        ...sources,
+        schema_version: 'threadloop.workflow-sources/2',
+        github: { ...sources.github, approval_mode: 'self_merge' },
+      },
+    ]) {
+      await writeFile(filename, JSON.stringify(invalid));
+      expect(prepare).toThrow();
+    }
+  });
+
   it.each(['preparation_ttl_ms', 'evidence_ttl_ms'] as const)(
     'rejects %s when the deadline exceeds the controller timestamp range',
     async (field) => {

@@ -635,7 +635,12 @@ describe('signed review receipt import', () => {
       fixture,
       boundReviewArtifact(fixture, {
         receipt_id: 'review_merged_wrong_head',
-        pull_request: { ...current.pull_request, merged: true, merged_at: '2026-07-26T12:00:00.000Z' },
+        pull_request: {
+          ...current.pull_request,
+          merged: true,
+          merged_at: '2026-07-26T12:00:00.000Z',
+          merged_by: { actor_id: 'user-1', actor_login: 'reviewer', actor_type: 'User' },
+        },
         review: {
           decision: 'APPROVED',
           approvals: [{ ...current.review.approvals[0]!, commit_sha: '9'.repeat(40) }],
@@ -659,7 +664,12 @@ describe('signed review receipt import', () => {
       fixture,
       boundReviewArtifact(fixture, {
         receipt_id: 'review_merged_current_head',
-        pull_request: { ...current.pull_request, merged: true, merged_at: '2026-07-26T12:05:00.000Z' },
+        pull_request: {
+          ...current.pull_request,
+          merged: true,
+          merged_at: '2026-07-26T12:05:00.000Z',
+          merged_by: { actor_id: 'user-1', actor_login: 'reviewer', actor_type: 'User' },
+        },
         observed_at: '2026-07-26T12:06:00.000Z',
       }),
     );

@@ -74,6 +74,13 @@ ID in this configuration with the enrolled reviewer's GitHub User ID.
 }
 ```
 
+Version 2 of the source configuration adds a required `approval_mode` to the `github` block. `named_review` keeps the
+version 1 behavior: only an APPROVED review by the enrolled human attests their authority. `merge_attestation` is for
+solo-developer runs where GitHub forbids authors from approving their own pull request: the enrolled human's own merge
+of the prepared pull request attests the same authority, recorded by the sensor as `merged_by` on the receipt. The merge
+still has to be observed at the prepared head, and a named APPROVED review always takes precedence over the merge
+attestation.
+
 The two lifetimes are positive whole milliseconds. Each deadline must fit a four-digit UTC year. Prepare an observation
 before running its sensor. The first review preparation binds the product PR. The response's `sensor_inputs` contains
 the exact run, target, plan digest and prepared receipt ID to pass to the enrolled caller. Pin the caller to a reviewed

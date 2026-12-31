@@ -40,7 +40,11 @@ it('retains the exact signed package bytes and takes the prepared ID from its ar
 
 const fixtureTime = '2026-07-23T17:59:00.000Z';
 
-async function governedGenesis(plan = proofPlan(), evidenceTtlMs = 900000) {
+async function governedGenesis(
+  plan = proofPlan(),
+  evidenceTtlMs = 900000,
+  approvalMode?: 'named_review' | 'merge_attestation',
+) {
   const root = await makeTempDir();
   const subject = await makeCommittedRepo();
   await writeFile(
@@ -50,9 +54,15 @@ async function governedGenesis(plan = proofPlan(), evidenceTtlMs = 900000) {
   await writeFile(
     path.join(root, 'sources.json'),
     JSON.stringify({
-      schema_version: 'threadloop.workflow-sources/1',
+      schema_version: approvalMode ? 'threadloop.workflow-sources/2' : 'threadloop.workflow-sources/1',
       host_producers: [],
-      github: { base_ref: 'main', human_node_id: 'user-1', preparation_ttl_ms: 300000, evidence_ttl_ms: evidenceTtlMs },
+      github: {
+        base_ref: 'main',
+        human_node_id: 'user-1',
+        preparation_ttl_ms: 300000,
+        evidence_ttl_ms: evidenceTtlMs,
+        ...(approvalMode ? { approval_mode: approvalMode } : {}),
+      },
     }),
   );
   await writeFile(
@@ -259,7 +269,15 @@ it('projects the enrolled reviewer and observed merge at the product head indepe
     { type: 'human_approval', scope: 'current_subject', approver: { id: 'user-1' } },
   ]);
   const changed = { ...review, review: { ...review.review, decision: 'CHANGES_REQUESTED' as const, approvals: [] } };
-  const merged = { ...changed, pull_request: { ...review.pull_request, merged: true, merged_at: review.observed_at } };
+  const merged = {
+    ...changed,
+    pull_request: {
+      ...review.pull_request,
+      merged: true,
+      merged_at: review.observed_at,
+      merged_by: { actor_id: 'user-1', actor_login: 'octocat', actor_type: 'User' },
+    },
+  };
   expect(await projections(merged)).toEqual([
     { type: 'review', outcome: 'changes_required', findings: [] },
     { type: 'completion_observed', kind: 'merge', destination: merged.pull_request.url },
@@ -291,4 +309,60 @@ it('projects the enrolled reviewer and observed merge at the product head indepe
     applicable_version: 3,
   });
   await expect(verify(review, instructionTarget)).rejects.toMatchObject({ details: { reason: 'instruction_proof' } });
+});
+
+it('attests human authority through the enrolled merger in merge attestation mode', async () => {
+  const genesis = await governedGenesis(proofPlan(), 900000, 'merge_attestation');
+  const prepared = preparation(genesis, { kind: 'signed-review', pr: 42 });
+  const original = boundReviewArtifact(
+    { sessionId: genesis.run_id, planSha256: genesis.proof_plan!.sha256, head: genesis.baseline.revision },
+    { receipt_id: preparedId },
+  );
+  const unapproved = {
+    ...original,
+    source: { ...original.source, ref: 'refs/heads/main' },
+    review: { ...original.review, decision: 'CHANGES_REQUESTED' as const, approvals: [] },
+  };
+  const mergedBy = (actor: { actor_id: string; actor_type: string }) => ({
+    ...unapproved,
+    pull_request: {
+      ...unapproved.pull_request,
+      merged: true,
+      merged_at: unapproved.observed_at,
+      merged_by: { actor_login: 'octocat', ...actor },
+    },
+  });
+  const payloads = async (artifact: typeof unapproved) => {
+    const verify = async () => ({
+      ...(await verifiedSigner('review', artifact)()),
+      certificateIdentity: trustPolicy('review', 'threadloop.yml', 'main').certificate_identity,
+    });
+    const verified = await verifyWorkflowSignedSource(
+      rawPackage(signedReviewPackage(artifact)),
+      genesis,
+      prepared,
+      verify,
+    );
+    return projectWorkflowSignedSource(verified, genesis, prepared).payloads;
+  };
+
+  expect(await payloads(mergedBy({ actor_id: 'user-1', actor_type: 'User' }))).toEqual([
+    { type: 'review', outcome: 'changes_required', findings: [] },
+    {
+      type: 'human_approval',
+      scope: 'current_subject',
+      approver: { type: 'human', id: 'user-1' },
+      reason: `Merged pull request 42 at ${unapproved.pull_request.head_sha} as the enrolled human.`,
+    },
+    { type: 'completion_observed', kind: 'merge', destination: unapproved.pull_request.url },
+  ]);
+  expect((await payloads(mergedBy({ actor_id: 'other', actor_type: 'User' }))).map((p) => p.type)).toEqual([
+    'review',
+    'completion_observed',
+  ]);
+  expect((await payloads(mergedBy({ actor_id: 'user-1', actor_type: 'Bot' }))).map((p) => p.type)).toEqual([
+    'review',
+    'completion_observed',
+  ]);
+  expect((await payloads(unapproved)).map((p) => p.type)).toEqual(['review']);
 });

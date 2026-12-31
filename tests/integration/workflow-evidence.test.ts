@@ -204,6 +204,7 @@ async function observeReview(
         head_sha: head,
         merged,
         merged_at: merged ? at : null,
+        ...(merged ? { merged_by: { actor_id: 'user-1', actor_login: 'reviewer', actor_type: 'User' } } : {}),
       },
       review: {
         decision: approved ? 'APPROVED' : 'REVIEW_REQUIRED',

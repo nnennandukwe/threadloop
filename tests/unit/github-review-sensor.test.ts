@@ -335,6 +335,83 @@ describe('GitHub review sensor adapter', () => {
     expect(snapshot.review.approvals.map((entry) => entry.actor_login)).toEqual(['bob']);
   });
 
+  it('records the enrolled merger on a merged pull request and fails closed on inconsistent merge state', async () => {
+    const pullRequest = (fields: Record<string, unknown>) =>
+      response({
+        data: {
+          repository: {
+            pullRequest: {
+              number: 42,
+              url: 'https://github.com/example/project/pull/42',
+              headRefOid: reviewedHead,
+              baseRefName: 'main',
+              merged: false,
+              mergedAt: null,
+              reviewDecision: 'APPROVED',
+              ...fields,
+            },
+          },
+        },
+      });
+    const mergedBy = { id: 'user-1', login: 'alice', __typename: 'User' };
+    const snapshot = await collectGitHubReviewSnapshot(input(), (_url, init) =>
+      Promise.resolve(
+        pullRequest(
+          (JSON.parse(requestBody(init)) as { query: string }).query.includes('ReviewSnapshotReviews')
+            ? {
+                merged: true,
+                mergedAt: '2026-07-26T11:45:00.000Z',
+                mergedBy,
+                reviews: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
+              }
+            : {
+                merged: true,
+                mergedAt: '2026-07-26T11:45:00.000Z',
+                mergedBy,
+                reviewThreads: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
+              },
+        ),
+      ),
+    );
+    expect(snapshot.pull_request).toMatchObject({
+      merged: true,
+      merged_at: '2026-07-26T11:45:00.000Z',
+      merged_by: { actor_id: 'user-1', actor_login: 'alice', actor_type: 'User' },
+    });
+
+    await expect(
+      collectGitHubReviewSnapshot(input(), (_url, init) =>
+        Promise.resolve(
+          pullRequest(
+            (JSON.parse(requestBody(init)) as { query: string }).query.includes('ReviewSnapshotReviews')
+              ? { mergedBy, reviews: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } }
+              : { reviewThreads: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } },
+          ),
+        ),
+      ),
+    ).rejects.toThrow('GitHub pull request mergedBy must be null while the pull request is open.');
+
+    await expect(
+      collectGitHubReviewSnapshot(input(), (_url, init) =>
+        Promise.resolve(
+          pullRequest(
+            (JSON.parse(requestBody(init)) as { query: string }).query.includes('ReviewSnapshotReviews')
+              ? {
+                  merged: true,
+                  mergedAt: '2026-07-26T11:45:00.000Z',
+                  reviews: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
+                }
+              : {
+                  merged: true,
+                  mergedAt: '2026-07-26T11:45:00.000Z',
+                  reviewThreads: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
+                },
+          ),
+        ),
+      ),
+    ).rejects.toThrow(/mergedBy/);
+  });
+
   it('describes the canonical GitHub URL requirement without excluding private repositories', async () => {
     await expect(
       collectGitHubReviewSnapshot(
